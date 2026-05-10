@@ -1,0 +1,1269 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Traveloop - Personal Travel Planner</title>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        serif: ['"Playfair Display"', 'serif'],
+                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: { 50: '#f5f3ff', 100: '#ede9fe', 500: '#8b5cf6', 600: '#7c3aed', 900: '#4c1d95' }
+                    },
+                    animation: {
+                        'gradient': 'gradient 15s ease infinite',
+                        'float': 'float 6s ease-in-out infinite',
+                        'pulse-slow': 'pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    },
+                    keyframes: {
+                        gradient: { '0%, 100%': { backgroundPosition: '0% 50%' }, '50%': { backgroundPosition: '100% 50%' } },
+                        float: { '0%, 100%': { transform: 'translateY(0)' }, '50%': { transform: 'translateY(-10px)' } }
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Supabase JS -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <style>
+        body {
+            background: linear-gradient(-45deg, #0f172a, #1e1b4b, #312e81, #020617);
+            background-size: 400% 400%;
+            animation: gradient 15s ease infinite;
+            color: #f8fafc;
+            overflow: hidden;
+        }
+        .glass { background: rgba(255,255,255,0.03); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid rgba(255,255,255,0.05); box-shadow: 0 4px 30px rgba(0,0,0,0.1); }
+        .glass-strong { background: rgba(255,255,255,0.07); backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,0.15); }
+        .glass-card { background: rgba(255,255,255,0.03); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.08); transition: all 0.3s cubic-bezier(0.4,0,0.2,1); }
+        .glass-card:hover { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); transform: translateY(-4px); box-shadow: 0 12px 40px rgba(0,0,0,0.3); }
+        .glass-input { background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); color: white; transition: all 0.2s; }
+        .glass-input:focus { outline: none; border-color: rgba(139,92,246,0.5); background: rgba(0,0,0,0.4); box-shadow: 0 0 0 2px rgba(139,92,246,0.2); }
+        .glass-btn { background: linear-gradient(135deg,#8b5cf6,#6366f1); border: none; box-shadow: 0 4px 15px rgba(99,102,241,0.4); transition: all 0.3s ease; position: relative; overflow: hidden; }
+        .glass-btn::after { content: ''; position: absolute; top:0; left:0; right:0; bottom:0; background: linear-gradient(rgba(255,255,255,0.2),transparent); opacity:0; transition: opacity 0.3s; }
+        .glass-btn:hover::after { opacity: 1; }
+        .glass-btn:hover { box-shadow: 0 6px 20px rgba(99,102,241,0.6); transform: translateY(-2px); }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
+        .view-container { opacity: 0; }
+        .view-container.active { opacity: 1; animation: slideUp 0.4s ease-out forwards; }
+        @keyframes slideUp { from { opacity:0; transform: translateY(10px); } to { opacity:1; transform: translateY(0); } }
+        .nav-btn.active { background: rgba(255,255,255,0.1); border-left: 3px solid #8b5cf6; }
+        .timeline-item::before { content: ''; position: absolute; left: -25px; top: 0; bottom: -32px; width: 2px; background: rgba(255,255,255,0.1); }
+        .timeline-item:last-child::before { display: none; }
+        /* Toast */
+        #toast { position:fixed; bottom:24px; right:24px; z-index:9999; transition: all 0.3s; }
+        #toast.hidden { opacity:0; transform:translateY(10px); pointer-events:none; }
+        /* Loading overlay */
+        #loading-overlay { position:fixed; inset:0; background:rgba(0,0,0,0.5); backdrop-filter:blur(4px); z-index:9000; display:flex; align-items:center; justify-content:center; }
+        #loading-overlay.hidden { display:none; }
+        .spinner { width:40px; height:40px; border:3px solid rgba(255,255,255,0.1); border-top-color:#8b5cf6; border-radius:50%; animation: spin 0.8s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="font-sans antialiased h-screen flex">
+
+    <!-- Loading Overlay -->
+    <div id="loading-overlay" class="hidden">
+        <div class="glass-strong p-8 rounded-2xl flex flex-col items-center gap-4">
+            <div class="spinner"></div>
+            <p class="text-white/70 text-sm" id="loading-text">Loading...</p>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="hidden">
+        <div id="toast-inner" class="glass-strong px-5 py-3 rounded-xl flex items-center gap-3 text-sm font-medium min-w-[240px] max-w-xs">
+            <i id="toast-icon" class="ph-bold ph-check-circle text-green-400 text-xl shrink-0"></i>
+            <span id="toast-msg">Success</span>
+        </div>
+    </div>
+
+    <!-- Sidebar -->
+    <aside id="sidebar" class="w-64 glass flex-col hidden md:flex h-full border-r border-white/5 z-20 transition-transform transform -translate-x-full md:translate-x-0 absolute md:relative">
+        <div class="p-6 flex items-center gap-3 cursor-pointer" onclick="showView('dashboard')">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-violet-500 to-fuchsia-500 flex items-center justify-center shadow-lg animate-float">
+                <i class="ph-fill ph-paper-plane-tilt text-xl text-white"></i>
+            </div>
+            <h1 class="font-serif text-2xl font-bold tracking-wide bg-clip-text text-transparent bg-gradient-to-r from-white to-white/70">Traveloop</h1>
+        </div>
+        <div class="px-6 pb-4"><p class="text-xs font-semibold text-white/40 uppercase tracking-wider mb-2">Menu</p></div>
+        <nav class="flex-1 px-4 space-y-1 overflow-y-auto">
+            <button onclick="showView('dashboard')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-white/5 transition text-left text-white/80 hover:text-white" data-target="dashboard"><i class="ph ph-squares-four text-xl"></i> <span class="font-medium">Dashboard</span></button>
+            <button onclick="showView('my-trips')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-white/5 transition text-left text-white/80 hover:text-white" data-target="my-trips"><i class="ph ph-map-trifold text-xl"></i> <span class="font-medium">My Trips</span></button>
+            <button onclick="showView('search')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-white/5 transition text-left text-white/80 hover:text-white" data-target="search"><i class="ph ph-magnifying-glass text-xl"></i> <span class="font-medium">Explore</span></button>
+            <button onclick="showView('community')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-white/5 transition text-left text-white/80 hover:text-white" data-target="community"><i class="ph ph-users-three text-xl"></i> <span class="font-medium">Community</span></button>
+            <button onclick="showView('budget')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-white/5 transition text-left text-white/80 hover:text-white" data-target="budget"><i class="ph ph-wallet text-xl"></i> <span class="font-medium">Budget</span></button>
+            <button onclick="showView('packing')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-white/5 transition text-left text-white/80 hover:text-white" data-target="packing"><i class="ph ph-suitcase-rolling text-xl"></i> <span class="font-medium">Packing List</span></button>
+            <button onclick="showView('notes')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-white/5 transition text-left text-white/80 hover:text-white" data-target="notes"><i class="ph ph-notebook text-xl"></i> <span class="font-medium">Trip Notes</span></button>
+            <div class="pt-6 pb-2 px-2"><p class="text-xs font-semibold text-white/40 uppercase tracking-wider">Account</p></div>
+            <button onclick="showView('profile')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-white/5 transition text-left text-white/80 hover:text-white" data-target="profile"><i class="ph ph-user-circle text-xl"></i> <span class="font-medium">Profile</span></button>
+        </nav>
+        <div class="p-4 mt-auto">
+            <div class="glass-strong rounded-xl p-4 flex items-center gap-3 cursor-pointer hover:bg-white/10 transition" onclick="showView('profile')">
+                <div class="w-10 h-10 rounded-full border border-white/20 bg-violet-500/30 flex items-center justify-center font-bold text-lg" id="sidebar-avatar-text">E</div>
+                <div class="overflow-hidden">
+                    <p class="text-sm font-semibold truncate" id="sidebar-user-name">Loading...</p>
+                    <p class="text-xs text-white/50 truncate">Pro Member</p>
+                </div>
+            </div>
+            <button onclick="handleLogout()" class="w-full mt-2 flex items-center justify-center gap-2 py-2 text-sm text-red-400 hover:text-red-300 transition">
+                <i class="ph ph-sign-out"></i> Log Out
+            </button>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 flex flex-col h-full overflow-hidden relative">
+        <header class="md:hidden glass z-30 flex items-center justify-between p-4 sticky top-0" id="mobile-header">
+            <div class="flex items-center gap-2">
+                <div class="w-8 h-8 rounded-lg bg-gradient-to-tr from-violet-500 to-fuchsia-500 flex items-center justify-center"><i class="ph-fill ph-paper-plane-tilt text-white"></i></div>
+                <h1 class="font-serif text-xl font-bold">Traveloop</h1>
+            </div>
+            <button onclick="toggleSidebar()" class="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-white"><i class="ph ph-list text-2xl"></i></button>
+        </header>
+
+        <div class="flex-1 overflow-y-auto w-full p-4 md:p-8 lg:p-12" id="views-wrapper">
+
+            <!-- ===== VIEW: AUTH LOGIN ===== -->
+            <div id="view-auth-login" class="view-container hidden min-h-full flex items-center justify-center relative">
+                <div class="absolute inset-0 z-0 overflow-hidden rounded-3xl pointer-events-none">
+                    <div class="absolute top-0 right-0 w-96 h-96 bg-fuchsia-600 rounded-full mix-blend-screen filter blur-[100px] opacity-40 animate-pulse-slow"></div>
+                    <div class="absolute bottom-0 left-0 w-96 h-96 bg-violet-600 rounded-full mix-blend-screen filter blur-[100px] opacity-40 animate-pulse-slow" style="animation-delay:2s;"></div>
+                </div>
+                <div class="glass-strong w-full max-w-md p-8 md:p-10 rounded-3xl relative z-10">
+                    <div class="text-center mb-10">
+                        <div class="w-16 h-16 rounded-2xl bg-gradient-to-tr from-violet-500 to-fuchsia-500 flex items-center justify-center shadow-[0_0_30px_rgba(139,92,246,0.5)] mx-auto mb-6 animate-float">
+                            <i class="ph-fill ph-paper-plane-tilt text-3xl text-white"></i>
+                        </div>
+                        <h2 class="font-serif text-3xl font-bold mb-2">Welcome Back</h2>
+                        <p class="text-white/60 text-sm">Sign in to continue planning your next adventure.</p>
+                    </div>
+                    <div id="login-error" class="hidden mb-4 px-4 py-3 rounded-xl bg-red-500/20 border border-red-500/30 text-red-300 text-sm"></div>
+                    <form id="login-form" onsubmit="handleLogin(event)" class="space-y-5">
+                        <div>
+                            <label class="block text-sm font-medium text-white/80 mb-2">Email Address</label>
+                            <input type="email" id="login-email" class="w-full px-4 py-3 rounded-xl glass-input placeholder-white/30" placeholder="you@example.com" required>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-white/80 mb-2">Password</label>
+                            <input type="password" id="login-password" class="w-full px-4 py-3 rounded-xl glass-input placeholder-white/30" placeholder="••••••••" required>
+                        </div>
+                        <button type="submit" class="w-full py-3.5 rounded-xl glass-btn font-semibold text-white mt-6 text-lg shadow-lg">Sign In</button>
+                    </form>
+                    <div class="mt-8 flex items-center gap-4 before:flex-1 before:h-px before:bg-white/10 after:flex-1 after:h-px after:bg-white/10">
+                        <span class="text-xs text-white/40 uppercase">or</span>
+                    </div>
+                    <button onclick="handleGoogleLogin()" class="w-full mt-6 py-3 rounded-xl glass-card font-medium text-white flex items-center justify-center gap-3 hover:bg-white/10 transition">
+                        <i class="ph-fill ph-google-logo text-xl"></i> Continue with Google
+                    </button>
+                    <p class="text-center text-sm text-white/60 mt-8">Don't have an account? <button class="text-violet-400 font-medium hover:text-violet-300 transition" onclick="showView('auth-signup')">Sign up</button></p>
+                </div>
+            </div>
+
+            <!-- ===== VIEW: AUTH SIGNUP ===== -->
+            <div id="view-auth-signup" class="view-container hidden min-h-full flex items-center justify-center relative">
+                <div class="absolute inset-0 z-0 overflow-hidden rounded-3xl pointer-events-none">
+                    <div class="absolute top-0 right-0 w-96 h-96 bg-blue-600 rounded-full mix-blend-screen filter blur-[100px] opacity-30 animate-pulse-slow"></div>
+                    <div class="absolute bottom-0 left-0 w-96 h-96 bg-pink-600 rounded-full mix-blend-screen filter blur-[100px] opacity-30 animate-pulse-slow" style="animation-delay:2s;"></div>
+                </div>
+                <div class="glass-strong w-full max-w-md p-8 md:p-10 rounded-3xl relative z-10">
+                    <div class="text-center mb-8">
+                        <div class="w-16 h-16 rounded-2xl bg-gradient-to-tr from-blue-500 to-pink-500 flex items-center justify-center shadow-[0_0_30px_rgba(59,130,246,0.5)] mx-auto mb-6 animate-float">
+                            <i class="ph-fill ph-user-plus text-3xl text-white"></i>
+                        </div>
+                        <h2 class="font-serif text-3xl font-bold mb-2">Create Account</h2>
+                        <p class="text-white/60 text-sm">Join Traveloop to start planning.</p>
+                    </div>
+                    <div id="signup-error" class="hidden mb-4 px-4 py-3 rounded-xl bg-red-500/20 border border-red-500/30 text-red-300 text-sm"></div>
+                    <form id="signup-form" onsubmit="handleSignup(event)" class="space-y-4">
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-white/80 mb-2">First Name</label>
+                                <input type="text" id="signup-firstname" class="w-full px-4 py-3 rounded-xl glass-input placeholder-white/30" placeholder="Emma" required>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-white/80 mb-2">Last Name</label>
+                                <input type="text" id="signup-lastname" class="w-full px-4 py-3 rounded-xl glass-input placeholder-white/30" placeholder="Watson" required>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-white/80 mb-2">Email Address</label>
+                            <input type="email" id="signup-email" class="w-full px-4 py-3 rounded-xl glass-input placeholder-white/30" placeholder="you@example.com" required>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-white/80 mb-2">Password</label>
+                            <input type="password" id="signup-password" class="w-full px-4 py-3 rounded-xl glass-input placeholder-white/30" placeholder="Min. 6 characters" required minlength="6">
+                        </div>
+                        <button type="submit" class="w-full py-3.5 rounded-xl glass-btn font-semibold text-white mt-6 text-lg shadow-lg">Sign Up</button>
+                    </form>
+                    <p class="text-center text-sm text-white/60 mt-8">Already have an account? <button class="text-violet-400 font-medium hover:text-violet-300 transition" onclick="showView('auth-login')">Sign in</button></p>
+                </div>
+            </div>
+
+            <!-- ===== VIEW: DASHBOARD ===== -->
+            <div id="view-dashboard" class="view-container hidden max-w-7xl mx-auto pb-20">
+                <header class="mb-10 flex flex-col md:flex-row md:items-end justify-between gap-6">
+                    <div>
+                        <p class="text-white/60 font-medium mb-1 uppercase tracking-wider text-sm">Overview</p>
+                        <h2 class="font-serif text-4xl font-bold">Hello, <span id="dashboard-name">Traveler</span> <span class="animate-pulse inline-block origin-bottom-right">👋</span></h2>
+                        <p class="text-white/70 text-lg mt-2">Ready for your next adventure?</p>
+                    </div>
+                    <button onclick="showView('create-trip')" class="glass-btn px-6 py-3 rounded-xl font-medium flex items-center gap-2"><i class="ph-bold ph-plus"></i> New Trip</button>
+                </header>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
+                    <div class="glass p-6 rounded-2xl flex items-center gap-5 hover:bg-white/5 transition">
+                        <div class="w-14 h-14 rounded-2xl bg-blue-500/20 border border-blue-500/30 flex items-center justify-center text-blue-400"><i class="ph-fill ph-globe-hemisphere-west text-3xl"></i></div>
+                        <div><p class="text-white/60 text-sm font-medium mb-1">Total Trips</p><h4 class="text-3xl font-bold font-serif" id="stat-total-trips">0</h4></div>
+                    </div>
+                    <div class="glass p-6 rounded-2xl flex items-center gap-5 hover:bg-white/5 transition">
+                        <div class="w-14 h-14 rounded-2xl bg-violet-500/20 border border-violet-500/30 flex items-center justify-center text-violet-400"><i class="ph-fill ph-airplane-tilt text-3xl"></i></div>
+                        <div><p class="text-white/60 text-sm font-medium mb-1">Upcoming Trips</p><h4 class="text-3xl font-bold font-serif" id="stat-upcoming-trips">0</h4></div>
+                    </div>
+                    <div class="glass p-6 rounded-2xl flex items-center gap-5 hover:bg-white/5 transition">
+                        <div class="w-14 h-14 rounded-2xl bg-pink-500/20 border border-pink-500/30 flex items-center justify-center text-pink-400"><i class="ph-fill ph-wallet text-3xl"></i></div>
+                        <div><p class="text-white/60 text-sm font-medium mb-1">Total Spent</p><h4 class="text-3xl font-bold font-serif" id="stat-total-spent">₹0</h4></div>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between mb-6">
+                    <h3 class="font-serif text-2xl font-bold">Recent Trips</h3>
+                    <button onclick="showView('my-trips')" class="text-violet-400 text-sm font-medium hover:text-violet-300">View All</button>
+                </div>
+                <div id="dashboard-trips-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-12">
+                    <div class="glass p-8 rounded-2xl col-span-full text-center text-white/50">
+                        <i class="ph ph-map-trifold text-4xl mb-3 block"></i>
+                        <p>No trips yet. <button onclick="showView('create-trip')" class="text-violet-400 hover:underline">Create your first trip!</button></p>
+                    </div>
+                </div>
+
+                <h3 class="font-serif text-2xl font-bold mb-6">Recommended Destinations</h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                    <div class="glass-card rounded-2xl p-3 cursor-pointer group" onclick="showView('search')">
+                        <div class="relative h-48 rounded-xl overflow-hidden mb-4"><img src="https://images.unsplash.com/photo-1499856871958-5b9627545d1a?auto=format&fit=crop&w=600&q=80" class="w-full h-full object-cover group-hover:scale-110 transition duration-500"></div>
+                        <div class="px-2 pb-2"><div class="flex justify-between items-start mb-1"><h4 class="font-serif font-bold text-lg">Paris, France</h4><span class="flex items-center text-sm text-yellow-400 font-medium"><i class="ph-fill ph-star mr-1"></i>4.9</span></div><p class="text-white/50 text-sm mb-3">Culture & Romance</p><p class="font-semibold">From ₹1,200</p></div>
+                    </div>
+                    <div class="glass-card rounded-2xl p-3 cursor-pointer group" onclick="showView('search')">
+                        <div class="relative h-48 rounded-xl overflow-hidden mb-4"><img src="https://images.unsplash.com/photo-1602216056096-3b40cc0c9944?auto=format&fit=crop&w=600&q=80" class="w-full h-full object-cover group-hover:scale-110 transition duration-500"></div>
+                        <div class="px-2 pb-2"><div class="flex justify-between items-start mb-1"><h4 class="font-serif font-bold text-lg">Munnar, Kerala</h4><span class="flex items-center text-sm text-yellow-400 font-medium"><i class="ph-fill ph-star mr-1"></i>4.7</span></div><p class="text-white/50 text-sm mb-3">Tea Gardens & Nature</p><p class="font-semibold">From ₹15,000</p></div>
+                    </div>
+                    <div class="glass-card rounded-2xl p-3 cursor-pointer group" onclick="showView('search')">
+                        <div class="relative h-48 rounded-xl overflow-hidden mb-4"><img src="https://images.unsplash.com/photo-1477587458883-47145ed94245?auto=format&fit=crop&w=600&q=80" class="w-full h-full object-cover group-hover:scale-110 transition duration-500"></div>
+                        <div class="px-2 pb-2"><div class="flex justify-between items-start mb-1"><h4 class="font-serif font-bold text-lg">Jaipur, Rajasthan</h4><span class="flex items-center text-sm text-yellow-400 font-medium"><i class="ph-fill ph-star mr-1"></i>4.9</span></div><p class="text-white/50 text-sm mb-3">Palaces & Culture</p><p class="font-semibold">From ₹25,000</p></div>
+                    </div>
+                    <div class="glass-card rounded-2xl p-3 cursor-pointer group" onclick="showView('search')">
+                        <div class="relative h-48 rounded-xl overflow-hidden mb-4"><img src="https://images.unsplash.com/photo-1512453979798-5ea266f8880c?auto=format&fit=crop&q=80&w=600" class="w-full h-full object-cover group-hover:scale-110 transition duration-500"></div>
+                        <div class="px-2 pb-2"><div class="flex justify-between items-start mb-1"><h4 class="font-serif font-bold text-lg">Goa</h4><span class="flex items-center text-sm text-yellow-400 font-medium"><i class="ph-fill ph-star mr-1"></i>4.8</span></div><p class="text-white/50 text-sm mb-3">Beaches & Vibes</p><p class="font-semibold">From ₹18,000</p></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== VIEW: CREATE TRIP ===== -->
+            <div id="view-create-trip" class="view-container hidden max-w-4xl mx-auto pb-20">
+                <div class="mb-8 flex items-center gap-4">
+                    <button onclick="showView('dashboard')" class="w-12 h-12 rounded-full glass flex items-center justify-center hover:bg-white/10 transition"><i class="ph-bold ph-arrow-left text-xl"></i></button>
+                    <div><h2 class="font-serif text-3xl font-bold">Plan a New Trip</h2><p class="text-white/60">Fill in the details to start your next adventure.</p></div>
+                </div>
+                <div class="glass p-8 md:p-10 rounded-3xl">
+                    <div id="create-trip-error" class="hidden mb-4 px-4 py-3 rounded-xl bg-red-500/20 border border-red-500/30 text-red-300 text-sm"></div>
+                    <form id="create-trip-form" onsubmit="handleCreateTrip(event)" class="space-y-8">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div class="space-y-2 md:col-span-2">
+                                <label class="text-sm font-medium text-white/80">Trip Name *</label>
+                                <input type="text" id="trip-name" class="w-full px-4 py-3 rounded-xl glass-input text-lg" placeholder="e.g. Summer in Italy" required>
+                            </div>
+                            <div class="space-y-2">
+                                <label class="text-sm font-medium text-white/80">Destination *</label>
+                                <div class="relative"><i class="ph-bold ph-map-pin absolute left-4 top-1/2 transform -translate-y-1/2 text-white/50"></i><input type="text" id="trip-destination" class="w-full pl-11 pr-4 py-3 rounded-xl glass-input" placeholder="City or Country" required></div>
+                            </div>
+                            <div class="space-y-2">
+                                <label class="text-sm font-medium text-white/80">Budget (₹)</label>
+                                <input type="number" id="trip-budget" class="w-full px-4 py-3 rounded-xl glass-input" placeholder="e.g. 50000">
+                            </div>
+                            <div class="space-y-2">
+                                <label class="text-sm font-medium text-white/80">Start Date</label>
+                                <input type="date" id="trip-start" class="w-full px-4 py-3 rounded-xl glass-input [color-scheme:dark]">
+                            </div>
+                            <div class="space-y-2">
+                                <label class="text-sm font-medium text-white/80">End Date</label>
+                                <input type="date" id="trip-end" class="w-full px-4 py-3 rounded-xl glass-input [color-scheme:dark]">
+                            </div>
+                        </div>
+                        <div class="space-y-2">
+                            <label class="text-sm font-medium text-white/80">Description</label>
+                            <textarea id="trip-description" class="w-full px-4 py-3 rounded-xl glass-input h-32 resize-none" placeholder="What's the main purpose of this trip?"></textarea>
+                        </div>
+                        <div class="flex items-center gap-4 pt-4 border-t border-white/10">
+                            <button type="button" onclick="showView('dashboard')" class="px-6 py-3 rounded-xl glass-card font-medium hover:bg-white/10 transition">Cancel</button>
+                            <button type="submit" class="px-8 py-3 rounded-xl glass-btn font-medium flex-1 md:flex-none text-white">Create Trip</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- ===== VIEW: MY TRIPS ===== -->
+            <div id="view-my-trips" class="view-container hidden max-w-7xl mx-auto pb-20">
+                <header class="mb-10 flex flex-col md:flex-row md:items-end justify-between gap-6">
+                    <div><h2 class="font-serif text-4xl font-bold">My Trips</h2><p class="text-white/70 text-lg mt-2">Manage your past and upcoming adventures.</p></div>
+                    <div class="flex gap-3">
+                        <select id="trips-filter" onchange="filterTrips()" class="glass-input px-4 py-2 rounded-lg text-sm [color-scheme:dark]">
+                            <option value="all">All Trips</option>
+                            <option value="upcoming">Upcoming</option>
+                            <option value="past">Past</option>
+                        </select>
+                        <button onclick="showView('create-trip')" class="glass-btn px-5 py-2 rounded-lg text-sm font-medium flex items-center gap-2"><i class="ph-bold ph-plus"></i> New</button>
+                    </div>
+                </header>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="trips-grid">
+                    <div class="glass p-8 rounded-2xl col-span-full text-center text-white/50">
+                        <div class="spinner mx-auto mb-3"></div><p>Loading trips...</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== VIEW: ITINERARY ===== -->
+            <div id="view-itinerary" class="view-container hidden max-w-7xl mx-auto pb-20">
+                <header class="mb-6 flex items-center justify-between gap-4">
+                    <div class="flex items-center gap-4">
+                        <button onclick="showView('my-trips')" class="w-10 h-10 rounded-full glass flex items-center justify-center hover:bg-white/10 transition"><i class="ph-bold ph-arrow-left"></i></button>
+                        <div><h2 class="font-serif text-2xl md:text-3xl font-bold" id="itinerary-title">Trip Itinerary</h2><p class="text-white/60 text-sm" id="itinerary-dates"></p></div>
+                    </div>
+                    <button onclick="showView('add-itinerary-item')" class="glass-btn px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2"><i class="ph-bold ph-plus"></i> Add Item</button>
+                </header>
+                <div id="itinerary-list" class="space-y-4">
+                    <div class="glass p-8 rounded-2xl text-center text-white/50"><p>No itinerary items yet. Add your first item!</p></div>
+                </div>
+            </div>
+
+            <!-- ===== VIEW: ADD ITINERARY ITEM ===== -->
+            <div id="view-add-itinerary-item" class="view-container hidden max-w-4xl mx-auto pb-20">
+                <div class="mb-8 flex items-center gap-4">
+                    <button onclick="showView('itinerary')" class="w-12 h-12 rounded-full glass flex items-center justify-center hover:bg-white/10 transition"><i class="ph-bold ph-arrow-left text-xl"></i></button>
+                    <div><h2 class="font-serif text-3xl font-bold">Add to Itinerary</h2><p class="text-white/60" id="add-item-trip-name">Trip</p></div>
+                </div>
+                <div class="glass p-8 md:p-10 rounded-3xl">
+                    <form onsubmit="handleAddItineraryItem(event)" class="space-y-6">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div class="space-y-2 md:col-span-2">
+                                <label class="text-sm font-medium text-white/80">Title *</label>
+                                <input type="text" id="item-title" class="w-full px-4 py-3 rounded-xl glass-input text-lg" placeholder="e.g. Dinner at Zuma" required>
+                            </div>
+                            <div class="space-y-2">
+                                <label class="text-sm font-medium text-white/80">Category</label>
+                                <select id="item-category" class="w-full px-4 py-3 rounded-xl glass-input [color-scheme:dark]">
+                                    <option value="flight">Flight / Transit</option>
+                                    <option value="stay">Accommodation</option>
+                                    <option value="activity">Activity</option>
+                                    <option value="dining">Dining</option>
+                                    <option value="other">Other</option>
+                                </select>
+                            </div>
+                            <div class="space-y-2">
+                                <label class="text-sm font-medium text-white/80">Date & Time</label>
+                                <input type="datetime-local" id="item-datetime" class="w-full px-4 py-3 rounded-xl glass-input [color-scheme:dark]">
+                            </div>
+                        </div>
+                        <div class="space-y-2">
+                            <label class="text-sm font-medium text-white/80">Details / Notes</label>
+                            <textarea id="item-notes" class="w-full px-4 py-3 rounded-xl glass-input h-32 resize-none" placeholder="Add any extra info, confirmation numbers..."></textarea>
+                        </div>
+                        <div class="flex items-center gap-4 pt-4 border-t border-white/10">
+                            <button type="button" onclick="showView('itinerary')" class="px-6 py-3 rounded-xl glass-card font-medium hover:bg-white/10 transition">Cancel</button>
+                            <button type="submit" class="px-8 py-3 rounded-xl glass-btn font-medium flex-1 md:flex-none text-white">Save Item</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- ===== VIEW: SEARCH ===== -->
+            <div id="view-search" class="view-container hidden max-w-7xl mx-auto pb-20">
+                <header class="mb-10 text-center max-w-2xl mx-auto">
+                    <h2 class="font-serif text-4xl font-bold mb-4">Discover Next</h2>
+                    <p class="text-white/70">Search for activities, places, and hidden gems.</p>
+                </header>
+                <div class="glass p-4 rounded-2xl mb-8 flex flex-col md:flex-row gap-4 items-center">
+                    <div class="relative flex-1 w-full"><i class="ph-bold ph-magnifying-glass absolute left-4 top-1/2 transform -translate-y-1/2 text-white/50 text-xl"></i><input type="text" class="w-full pl-12 pr-4 py-3.5 rounded-xl glass-input text-lg" placeholder="Search destinations, activities..."></div>
+                    <button class="glass-btn px-8 py-3.5 rounded-xl font-medium shadow-lg w-full md:w-auto">Search</button>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <div class="glass-card rounded-3xl overflow-hidden group cursor-pointer"><div class="h-64 relative"><img src="https://images.unsplash.com/photo-1564507592333-c60657eea523?auto=format&fit=crop&w=600&q=80" class="w-full h-full object-cover group-hover:scale-105 transition duration-500"><div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent"></div><span class="absolute bottom-3 left-3 px-2 py-1 bg-black/60 backdrop-blur-md rounded text-xs font-semibold text-white">Experience</span></div><div class="p-4"><div class="flex justify-between items-start mb-2"><h4 class="font-bold text-lg">Agra, UP</h4><span class="font-bold text-violet-400">₹8,500</span></div><p class="text-white/60 text-sm mb-4">Home to the Taj Mahal. Experience the ultimate symbol of love.</p><button onclick="showView('create-trip')" class="w-full py-2 rounded-lg bg-white/10 hover:bg-white/20 transition text-sm font-medium flex items-center justify-center gap-2"><i class="ph-bold ph-plus"></i> Plan Trip Here</button></div></div>
+                    <div class="glass-card rounded-3xl overflow-hidden group cursor-pointer"><div class="h-64 relative"><img src="https://images.unsplash.com/photo-1602216056096-3b40cc0c9944?auto=format&fit=crop&w=600&q=80" class="w-full h-full object-cover group-hover:scale-105 transition duration-500"><div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent"></div><span class="absolute bottom-3 left-3 px-2 py-1 bg-black/60 backdrop-blur-md rounded text-xs font-semibold text-white">Nature</span></div><div class="p-4"><div class="flex justify-between items-start mb-2"><h4 class="font-bold text-lg">Munnar, Kerala</h4><span class="font-bold text-violet-400">₹4,500</span></div><p class="text-white/60 text-sm mb-4">Explore the lush green tea gardens and beautiful rolling hills.</p><button onclick="showView('create-trip')" class="w-full py-2 rounded-lg bg-white/10 hover:bg-white/20 transition text-sm font-medium flex items-center justify-center gap-2"><i class="ph-bold ph-plus"></i> Plan Trip Here</button></div></div>
+                    <div class="glass-card rounded-3xl overflow-hidden group cursor-pointer"><div class="h-64 relative"><img src="https://images.unsplash.com/photo-1561361513-2d000a50f0dc?auto=format&fit=crop&w=600&q=80" class="w-full h-full object-cover group-hover:scale-105 transition duration-500"><div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent"></div><span class="absolute bottom-3 left-3 px-2 py-1 bg-black/60 backdrop-blur-md rounded text-xs font-semibold text-white">Culture</span></div><div class="p-4"><div class="flex justify-between items-start mb-2"><h4 class="font-bold text-lg">Varanasi, UP</h4><span class="font-bold text-violet-400">₹2,500</span></div><p class="text-white/60 text-sm mb-4">Witness the spiritual awakening and the evening Ganga Aarti.</p><button onclick="showView('create-trip')" class="w-full py-2 rounded-lg bg-white/10 hover:bg-white/20 transition text-sm font-medium flex items-center justify-center gap-2"><i class="ph-bold ph-plus"></i> Plan Trip Here</button></div></div>
+                </div>
+            </div>
+
+            <!-- ===== VIEW: BUDGET ===== -->
+            <div id="view-budget" class="view-container hidden max-w-7xl mx-auto pb-20">
+                <header class="mb-10 flex flex-col md:flex-row md:items-end justify-between gap-6">
+                    <div>
+                        <h2 class="font-serif text-4xl font-bold">Budget & Expenses</h2>
+                        <div class="mt-2 flex items-center gap-3">
+                            <label class="text-white/70 text-sm">Trip:</label>
+                            <select id="budget-trip-select" onchange="loadBudgetForTrip()" class="glass-input px-3 py-1.5 rounded-lg text-sm [color-scheme:dark]"><option value="">Select a trip</option></select>
+                        </div>
+                    </div>
+                    <button onclick="showView('add-expense')" class="glass-btn px-6 py-3 rounded-xl font-medium flex items-center gap-2"><i class="ph-bold ph-plus"></i> Add Expense</button>
+                </header>
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+                    <div class="glass p-8 rounded-3xl lg:col-span-1 flex flex-col justify-center relative overflow-hidden">
+                        <div class="absolute top-0 right-0 w-32 h-32 bg-violet-500 rounded-full mix-blend-screen filter blur-[40px] opacity-30 pointer-events-none"></div>
+                        <p class="text-white/60 font-medium mb-2 relative z-10">Total Spent</p>
+                        <h3 class="font-serif text-5xl font-bold mb-4 relative z-10" id="budget-total-spent">₹0</h3>
+                        <div class="w-full bg-white/10 rounded-full h-2.5 mb-2 relative z-10"><div class="bg-gradient-to-r from-violet-500 to-fuchsia-500 h-2.5 rounded-full transition-all duration-500" id="budget-progress-bar" style="width:0%"></div></div>
+                        <div class="flex justify-between text-sm relative z-10"><span class="text-white/60" id="budget-percent-text">0% of budget</span><span class="font-medium" id="budget-total-text">₹0 Budget</span></div>
+                    </div>
+                    <div class="glass p-6 rounded-3xl lg:col-span-2">
+                        <h4 class="font-bold text-lg mb-4">Expense Breakdown</h4>
+                        <div class="h-64 relative w-full flex items-center justify-center"><canvas id="budgetChart"></canvas></div>
+                    </div>
+                </div>
+                <div class="glass rounded-3xl overflow-hidden">
+                    <div class="p-6 border-b border-white/10 flex justify-between items-center bg-white/[0.02]"><h4 class="font-bold text-lg">Expenses</h4></div>
+                    <div id="expenses-list" class="divide-y divide-white/5">
+                        <div class="p-8 text-center text-white/50"><p>Select a trip to view expenses.</p></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== VIEW: ADD EXPENSE ===== -->
+            <div id="view-add-expense" class="view-container hidden max-w-4xl mx-auto pb-20">
+                <div class="mb-8 flex items-center gap-4">
+                    <button onclick="showView('budget')" class="w-12 h-12 rounded-full glass flex items-center justify-center hover:bg-white/10 transition"><i class="ph-bold ph-arrow-left text-xl"></i></button>
+                    <div><h2 class="font-serif text-3xl font-bold">Add Expense</h2><p class="text-white/60">Track your spending.</p></div>
+                </div>
+                <div class="glass p-8 md:p-10 rounded-3xl relative overflow-hidden">
+                    <div class="absolute top-0 right-0 w-64 h-64 bg-green-500 rounded-full mix-blend-screen filter blur-[80px] opacity-20 pointer-events-none"></div>
+                    <form onsubmit="handleAddExpense(event)" class="space-y-6 relative z-10">
+                        <div class="space-y-2">
+                            <label class="text-sm font-medium text-white/80">Trip *</label>
+                            <select id="expense-trip-id" class="w-full px-4 py-3 rounded-xl glass-input [color-scheme:dark]" required><option value="">Select trip...</option></select>
+                        </div>
+                        <div class="space-y-2">
+                            <label class="text-sm font-medium text-white/80">Amount (₹) *</label>
+                            <div class="relative"><span class="absolute left-4 top-1/2 transform -translate-y-1/2 text-white/50 text-xl">₹</span><input type="number" id="expense-amount" class="w-full pl-10 pr-4 py-4 rounded-xl glass-input text-2xl font-bold" placeholder="0.00" min="0" step="0.01" required></div>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div class="space-y-2"><label class="text-sm font-medium text-white/80">Description *</label><input type="text" id="expense-description" class="w-full px-4 py-3 rounded-xl glass-input" placeholder="e.g. Taxi from airport" required></div>
+                            <div class="space-y-2"><label class="text-sm font-medium text-white/80">Category</label><select id="expense-category" class="w-full px-4 py-3 rounded-xl glass-input [color-scheme:dark]"><option>Flights</option><option>Accommodation</option><option>Food & Drink</option><option>Activities</option><option>Transport</option><option>Shopping</option><option>Other</option></select></div>
+                        </div>
+                        <div class="space-y-2"><label class="text-sm font-medium text-white/80">Date</label><input type="date" id="expense-date" class="w-full px-4 py-3 rounded-xl glass-input [color-scheme:dark]"></div>
+                        <div class="flex items-center gap-4 pt-4 border-t border-white/10">
+                            <button type="button" onclick="showView('budget')" class="px-6 py-3 rounded-xl glass-card font-medium hover:bg-white/10 transition">Cancel</button>
+                            <button type="submit" class="px-8 py-3 rounded-xl glass-btn font-medium flex-1 md:flex-none text-white">Save Expense</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- ===== VIEW: PACKING ===== -->
+            <div id="view-packing" class="view-container hidden max-w-4xl mx-auto pb-20">
+                <header class="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
+                    <div><h2 class="font-serif text-4xl font-bold mb-2">Packing List</h2><p class="text-white/70">Don't forget the essentials.</p></div>
+                    <div class="flex items-center gap-3">
+                        <label class="text-white/70 text-sm">Trip:</label>
+                        <select id="packing-trip-select" onchange="loadPackingList()" class="glass-input px-3 py-1.5 rounded-lg text-sm [color-scheme:dark]"><option value="">Select a trip</option></select>
+                    </div>
+                </header>
+                <!-- Progress -->
+                <div class="glass p-6 rounded-2xl mb-8 flex items-center gap-6 relative overflow-hidden">
+                    <div class="absolute right-0 top-0 bottom-0 w-32 bg-gradient-to-l from-violet-500/20 to-transparent pointer-events-none"></div>
+                    <div class="relative w-16 h-16 shrink-0">
+                        <svg class="w-full h-full transform -rotate-90" viewBox="0 0 36 36">
+                            <path class="text-white/10" stroke-width="3" stroke="currentColor" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+                            <path id="packing-progress-circle" class="text-violet-500" stroke-width="3" stroke-dasharray="0, 100" stroke-linecap="round" stroke="currentColor" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+                        </svg>
+                        <div class="absolute inset-0 flex items-center justify-center text-sm font-bold" id="packing-percent">0%</div>
+                    </div>
+                    <div class="flex-1 relative z-10"><h4 class="font-bold text-lg mb-1" id="packing-status">Select a trip</h4><p class="text-sm text-white/60" id="packing-count">0 of 0 items packed.</p></div>
+                </div>
+                <!-- Add item form -->
+                <div class="glass p-5 rounded-2xl mb-6">
+                    <h3 class="font-bold mb-4">Add Item</h3>
+                    <form onsubmit="handleAddPackingItem(event)" class="flex gap-3">
+                        <input type="text" id="packing-item-name" class="flex-1 px-4 py-2.5 rounded-xl glass-input" placeholder="e.g. Passport, Sunscreen..." required>
+                        <select id="packing-item-category" class="glass-input px-3 py-2.5 rounded-xl [color-scheme:dark] text-sm">
+                            <option>Clothing</option><option>Documents</option><option>Toiletries</option><option>Electronics</option><option>Medicine</option><option>Other</option>
+                        </select>
+                        <button type="submit" class="glass-btn px-5 py-2.5 rounded-xl font-medium flex items-center gap-2 whitespace-nowrap"><i class="ph-bold ph-plus"></i> Add</button>
+                    </form>
+                </div>
+                <div id="packing-list-container" class="space-y-4">
+                    <div class="glass p-8 rounded-2xl text-center text-white/50"><p>Select a trip to manage your packing list.</p></div>
+                </div>
+            </div>
+
+            <!-- ===== VIEW: NOTES ===== -->
+            <div id="view-notes" class="view-container hidden max-w-5xl mx-auto pb-20">
+                <header class="mb-10 flex flex-col md:flex-row md:items-end justify-between gap-6">
+                    <div><h2 class="font-serif text-4xl font-bold">Trip Notes</h2><p class="text-white/70 text-lg mt-2">Jot down important details and reminders.</p></div>
+                    <select id="notes-trip-select" onchange="loadNotes()" class="glass-input px-4 py-3 rounded-xl [color-scheme:dark] font-medium min-w-[200px]"><option value="">Select a trip</option></select>
+                </header>
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                    <div class="lg:col-span-1">
+                        <div class="glass p-6 rounded-3xl sticky top-24">
+                            <h3 class="font-bold text-lg mb-4 flex items-center gap-2"><i class="ph-fill ph-pencil-simple text-violet-400"></i> New Note</h3>
+                            <form onsubmit="handleAddNote(event)" class="space-y-4">
+                                <div><label class="block text-sm font-medium text-white/80 mb-2">Category</label><select id="note-category" class="w-full px-4 py-2.5 rounded-xl glass-input [color-scheme:dark] text-sm"><option>General Info</option><option>Hotel / Check-in</option><option>Local Contacts</option><option>Reminders</option></select></div>
+                                <div><label class="block text-sm font-medium text-white/80 mb-2">Title</label><input type="text" id="note-title" class="w-full px-4 py-2.5 rounded-xl glass-input text-sm" placeholder="Note title..." required></div>
+                                <div><label class="block text-sm font-medium text-white/80 mb-2">Content *</label><textarea id="note-content" class="w-full h-32 px-4 py-3 rounded-xl glass-input resize-none placeholder-white/30 text-sm" placeholder="Write your note here..." required></textarea></div>
+                                <button type="submit" class="w-full py-3 rounded-xl glass-btn font-medium flex items-center justify-center gap-2"><i class="ph-bold ph-plus"></i> Save Note</button>
+                            </form>
+                        </div>
+                    </div>
+                    <div class="lg:col-span-2 space-y-4" id="notes-list">
+                        <div class="glass p-8 rounded-2xl text-center text-white/50"><p>Select a trip to view and add notes.</p></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== VIEW: COMMUNITY ===== -->
+            <div id="view-community" class="view-container hidden max-w-7xl mx-auto pb-20">
+                <header class="mb-10 flex flex-col md:flex-row md:items-end justify-between gap-6">
+                    <div><h2 class="font-serif text-4xl font-bold mb-2">Community Gems</h2><p class="text-white/70">Discover favorite spots shared by other travelers.</p></div>
+                </header>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <div class="glass-card rounded-3xl overflow-hidden group"><div class="relative h-56"><img src="https://images.unsplash.com/photo-1499856871958-5b9627545d1a?auto=format&fit=crop&w=800&q=80" class="w-full h-full object-cover group-hover:scale-105 transition duration-500"><div class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent"></div><div class="absolute bottom-4 left-4 flex items-center gap-3"><img src="https://i.pravatar.cc/150?img=32" class="w-10 h-10 rounded-full border-2 border-white/20"><div><p class="text-sm font-bold text-white">Shared by Alex</p><p class="text-xs text-white/80">Jaipur, India</p></div></div></div><div class="p-5"><h4 class="font-bold text-xl mb-2">Tapri The Tea House</h4><p class="text-white/70 text-sm mb-4">The best Masala Chai & Bun Maska! Go early morning to avoid the huge crowds.</p></div></div>
+                    <div class="glass-card rounded-3xl overflow-hidden group"><div class="relative h-56"><img src="https://images.unsplash.com/photo-1601050690597-df0568f70950?auto=format&fit=crop&w=800&q=80" class="w-full h-full object-cover group-hover:scale-105 transition duration-500"><div class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent"></div><div class="absolute bottom-4 left-4 flex items-center gap-3"><img src="https://i.pravatar.cc/150?img=44" class="w-10 h-10 rounded-full border-2 border-white/20"><div><p class="text-sm font-bold text-white">Shared by Marcus</p><p class="text-xs text-white/80">Varanasi, India</p></div></div></div><div class="p-5"><h4 class="font-bold text-xl mb-2">Blue Lassi Shop</h4><p class="text-white/70 text-sm mb-4">Best Exotic Fruit Lassi! Arrive before 6 AM to enjoy the vibe without the crowds.</p></div></div>
+                    <div class="glass-card rounded-3xl overflow-hidden group"><div class="relative h-56"><img src="https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?auto=format&fit=crop&w=800&q=80" class="w-full h-full object-cover group-hover:scale-105 transition duration-500"><div class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent"></div><div class="absolute bottom-4 left-4 flex items-center gap-3"><img src="https://i.pravatar.cc/150?img=68" class="w-10 h-10 rounded-full border-2 border-white/20"><div><p class="text-sm font-bold text-white">Shared by Emma (You)</p><p class="text-xs text-white/80">Goa, India</p></div></div></div><div class="p-5"><h4 class="font-bold text-xl mb-2">Thalassa Beach Bar</h4><p class="text-white/70 text-sm mb-4">Best sunset views and fresh seafood. Book ahead on weekends!</p></div></div>
+                </div>
+            </div>
+
+            <!-- ===== VIEW: PROFILE ===== -->
+            <div id="view-profile" class="view-container hidden max-w-6xl mx-auto pb-20">
+                <header class="mb-10 text-center"><h2 class="font-serif text-4xl font-bold">Profile & Settings</h2></header>
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                    <div class="glass rounded-3xl p-6 lg:col-span-1 h-fit">
+                        <div class="text-center mb-8">
+                            <div class="w-28 h-28 rounded-full border-4 border-white/10 bg-violet-500/30 flex items-center justify-center text-4xl font-bold mx-auto mb-4" id="profile-avatar-text">E</div>
+                            <h3 class="font-serif text-2xl font-bold mb-1" id="profile-display-name">Loading...</h3>
+                            <p class="text-white/50 text-sm" id="profile-email">...</p>
+                        </div>
+                        <div class="space-y-2">
+                            <button onclick="handleLogout()" class="w-full text-left px-4 py-3 rounded-xl hover:bg-red-500/10 hover:text-red-400 font-medium transition text-red-500/80 flex items-center gap-3 mt-4"><i class="ph-bold ph-sign-out"></i> Log Out</button>
+                        </div>
+                    </div>
+                    <div class="lg:col-span-2 space-y-8">
+                        <div class="glass rounded-3xl p-8">
+                            <h3 class="font-serif text-2xl font-bold mb-6">Personal Details</h3>
+                            <form onsubmit="handleUpdateProfile(event)" class="space-y-5">
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                    <div><label class="text-sm font-medium text-white/80 mb-2 block">First Name</label><input type="text" id="profile-firstname" class="w-full px-4 py-3.5 rounded-xl glass-input" placeholder="First name"></div>
+                                    <div><label class="text-sm font-medium text-white/80 mb-2 block">Last Name</label><input type="text" id="profile-lastname" class="w-full px-4 py-3.5 rounded-xl glass-input" placeholder="Last name"></div>
+                                </div>
+                                <div><label class="text-sm font-medium text-white/80 mb-2 block">Location</label><input type="text" id="profile-location" class="w-full px-4 py-3.5 rounded-xl glass-input" placeholder="City, Country"></div>
+                                <div class="pt-4 flex justify-end"><button type="submit" class="glass-btn px-8 py-3.5 rounded-xl font-medium shadow-lg text-white">Save Changes</button></div>
+                            </form>
+                        </div>
+                        <div class="glass rounded-3xl p-8 relative overflow-hidden">
+                            <div class="absolute top-0 right-0 w-32 h-32 bg-pink-500 rounded-full mix-blend-screen filter blur-[50px] opacity-20 pointer-events-none"></div>
+                            <h3 class="font-serif text-2xl font-bold mb-6 flex items-center gap-3 relative z-10"><i class="ph-fill ph-notebook text-pink-400"></i> Travel Journal</h3>
+                            <textarea id="journal-content" class="w-full h-48 px-5 py-4 rounded-2xl glass-input resize-none mb-4 relative z-10 text-lg leading-relaxed placeholder-white/30" placeholder="Write down your thoughts, memories, or hidden gems you discovered..."></textarea>
+                            <div class="flex justify-end relative z-10"><button onclick="handleSaveJournal()" class="glass-card px-6 py-2.5 rounded-xl font-medium hover:bg-white/10 transition flex items-center gap-2"><i class="ph-bold ph-floppy-disk"></i> Save Entry</button></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+    // ===================================================
+    // SUPABASE INIT
+    // ===================================================
+    const SUPABASE_URL = 'https://vzblgykxffivjkyzrsbp.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ6YmxneWt4ZmZpdmpreXpyc2JwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgzOTIwMzIsImV4cCI6MjA5Mzk2ODAzMn0.r_F1lpkygojs-h7bOg0wdeBjsR4f0MAd6_iaxoZg5Wc';
+    const { createClient } = supabase;
+    const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    // ===================================================
+    // APP STATE
+    // ===================================================
+    let currentUser = null;
+    let currentTripId = null;
+    let allTrips = [];
+    let budgetChartInstance = null;
+
+    // ===================================================
+    // UTILS
+    // ===================================================
+    function showLoading(msg = 'Loading...') {
+        document.getElementById('loading-text').textContent = msg;
+        document.getElementById('loading-overlay').classList.remove('hidden');
+    }
+    function hideLoading() { document.getElementById('loading-overlay').classList.add('hidden'); }
+
+    let toastTimer;
+    function showToast(msg, type = 'success') {
+        const toast = document.getElementById('toast');
+        const icon = document.getElementById('toast-icon');
+        document.getElementById('toast-msg').textContent = msg;
+        icon.className = type === 'success'
+            ? 'ph-bold ph-check-circle text-green-400 text-xl shrink-0'
+            : 'ph-bold ph-warning-circle text-red-400 text-xl shrink-0';
+        toast.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.add('hidden'), 3500);
+    }
+
+    function formatDate(d) {
+        if (!d) return '';
+        return new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+
+    function getTripStatusTag(trip) {
+        const now = new Date();
+        if (!trip.start_date) return { label: 'Planned', cls: 'bg-white/10 text-white/70' };
+        const start = new Date(trip.start_date);
+        const end = trip.end_date ? new Date(trip.end_date) : null;
+        if (end && now > end) return { label: 'Past', cls: 'bg-white/10 text-white/50' };
+        if (now >= start && (!end || now <= end)) return { label: 'Ongoing', cls: 'bg-green-500/20 text-green-400' };
+        return { label: 'Upcoming', cls: 'bg-violet-500/20 text-violet-400' };
+    }
+
+    const TRIP_IMAGES = [
+        'https://images.unsplash.com/photo-1512453979798-5ea266f8880c?auto=format&fit=crop&q=80&w=800',
+        'https://images.unsplash.com/photo-1477587458883-47145ed94245?auto=format&fit=crop&q=80&w=800',
+        'https://images.unsplash.com/photo-1602216056096-3b40cc0c9944?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1499856871958-5b9627545d1a?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1561361513-2d000a50f0dc?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1564507592333-c60657eea523?auto=format&fit=crop&w=800&q=80',
+    ];
+    function getTripImage(id) { return TRIP_IMAGES[parseInt(id?.slice(-4), 16) % TRIP_IMAGES.length] || TRIP_IMAGES[0]; }
+
+    // ===================================================
+    // AUTH
+    // ===================================================
+    async function handleLogin(e) {
+        e.preventDefault();
+        const email = document.getElementById('login-email').value;
+        const password = document.getElementById('login-password').value;
+        showLoading('Signing you in...');
+        const { data, error } = await db.auth.signInWithPassword({ email, password });
+        hideLoading();
+        if (error) {
+            document.getElementById('login-error').textContent = error.message;
+            document.getElementById('login-error').classList.remove('hidden');
+        } else {
+            document.getElementById('login-error').classList.add('hidden');
+            await onLoginSuccess(data.user);
+        }
+    }
+
+    async function handleSignup(e) {
+        e.preventDefault();
+        const first = document.getElementById('signup-firstname').value;
+        const last = document.getElementById('signup-lastname').value;
+        const email = document.getElementById('signup-email').value;
+        const password = document.getElementById('signup-password').value;
+        showLoading('Creating account...');
+        const { data, error } = await db.auth.signUp({
+            email, password,
+            options: { data: { first_name: first, last_name: last, full_name: `${first} ${last}` } }
+        });
+        hideLoading();
+        if (error) {
+            document.getElementById('signup-error').textContent = error.message;
+            document.getElementById('signup-error').classList.remove('hidden');
+        } else {
+            if (data.user && !data.session) {
+                showToast('Check your email to confirm your account!', 'success');
+                showView('auth-login');
+            } else {
+                await onLoginSuccess(data.user);
+            }
+        }
+    }
+
+    async function handleGoogleLogin() {
+        const { error } = await db.auth.signInWithOAuth({ provider: 'google' });
+        if (error) showToast(error.message, 'error');
+    }
+
+    async function handleLogout() {
+        showLoading('Logging out...');
+        await db.auth.signOut();
+        hideLoading();
+        currentUser = null;
+        allTrips = [];
+        currentTripId = null;
+        showView('auth-login');
+    }
+
+    async function onLoginSuccess(user) {
+        currentUser = user;
+        await ensureProfile(user);
+        await loadUserProfile();
+        await loadDashboard();
+        showView('dashboard');
+        showToast('Welcome back!');
+    }
+
+    async function ensureProfile(user) {
+        const { data } = await db.from('profiles').select('id').eq('id', user.id).single();
+        if (!data) {
+            const meta = user.user_metadata || {};
+            await db.from('profiles').insert({
+                id: user.id,
+                first_name: meta.first_name || '',
+                last_name: meta.last_name || '',
+                full_name: meta.full_name || meta.name || '',
+                email: user.email
+            });
+        }
+    }
+
+    // ===================================================
+    // PROFILE
+    // ===================================================
+    async function loadUserProfile() {
+        const { data } = await db.from('profiles').select('*').eq('id', currentUser.id).single();
+        if (!data) return;
+        const name = data.full_name || data.first_name || currentUser.email?.split('@')[0] || 'Traveler';
+        const initial = name.charAt(0).toUpperCase();
+        document.getElementById('sidebar-user-name').textContent = name;
+        document.getElementById('sidebar-avatar-text').textContent = initial;
+        document.getElementById('dashboard-name').textContent = data.first_name || name;
+        document.getElementById('profile-display-name').textContent = name;
+        document.getElementById('profile-email').textContent = currentUser.email || '';
+        document.getElementById('profile-avatar-text').textContent = initial;
+        if (document.getElementById('profile-firstname')) {
+            document.getElementById('profile-firstname').value = data.first_name || '';
+            document.getElementById('profile-lastname').value = data.last_name || '';
+            document.getElementById('profile-location').value = data.location || '';
+        }
+        if (data.journal && document.getElementById('journal-content')) {
+            document.getElementById('journal-content').value = data.journal;
+        }
+    }
+
+    async function handleUpdateProfile(e) {
+        e.preventDefault();
+        const first = document.getElementById('profile-firstname').value;
+        const last = document.getElementById('profile-lastname').value;
+        const location = document.getElementById('profile-location').value;
+        showLoading('Saving...');
+        const { error } = await db.from('profiles').upsert({
+            id: currentUser.id,
+            first_name: first, last_name: last,
+            full_name: `${first} ${last}`.trim(), location
+        });
+        hideLoading();
+        if (error) { showToast(error.message, 'error'); return; }
+        await loadUserProfile();
+        showToast('Profile updated!');
+    }
+
+    async function handleSaveJournal() {
+        const content = document.getElementById('journal-content').value;
+        showLoading('Saving journal...');
+        const { error } = await db.from('profiles').update({ journal: content }).eq('id', currentUser.id);
+        hideLoading();
+        if (error) { showToast(error.message, 'error'); return; }
+        showToast('Journal saved!');
+    }
+
+    // ===================================================
+    // TRIPS
+    // ===================================================
+    async function loadTrips() {
+        const { data, error } = await db.from('trips').select('*').eq('user_id', currentUser.id).order('created_at', { ascending: false });
+        if (error) { showToast(error.message, 'error'); return []; }
+        allTrips = data || [];
+        return allTrips;
+    }
+
+    async function loadDashboard() {
+        const trips = await loadTrips();
+        const now = new Date();
+        const upcoming = trips.filter(t => t.start_date && new Date(t.start_date) >= now);
+        // Load total spent
+        let totalSpent = 0;
+        if (trips.length) {
+            const { data: expenses } = await db.from('expenses').select('amount').in('trip_id', trips.map(t => t.id));
+            totalSpent = (expenses || []).reduce((sum, e) => sum + parseFloat(e.amount || 0), 0);
+        }
+        document.getElementById('stat-total-trips').textContent = trips.length;
+        document.getElementById('stat-upcoming-trips').textContent = upcoming.length;
+        document.getElementById('stat-total-spent').textContent = `₹${totalSpent.toLocaleString('en-IN')}`;
+        renderDashboardTrips(trips.slice(0, 3));
+    }
+
+    function renderDashboardTrips(trips) {
+        const grid = document.getElementById('dashboard-trips-grid');
+        if (!trips.length) {
+            grid.innerHTML = `<div class="glass p-8 rounded-2xl col-span-full text-center text-white/50"><i class="ph ph-map-trifold text-4xl mb-3 block"></i><p>No trips yet. <button onclick="showView('create-trip')" class="text-violet-400 hover:underline">Create your first trip!</button></p></div>`;
+            return;
+        }
+        grid.innerHTML = trips.map(trip => renderTripCard(trip)).join('');
+    }
+
+    function renderTripCard(trip) {
+        const status = getTripStatusTag(trip);
+        const img = getTripImage(trip.id);
+        const dates = trip.start_date ? `${formatDate(trip.start_date)}${trip.end_date ? ' - ' + formatDate(trip.end_date) : ''}` : 'Dates TBD';
+        return `
+        <div class="glass-card rounded-3xl p-3 flex flex-col group relative cursor-pointer" onclick="openTrip('${trip.id}')">
+            <div class="relative h-48 rounded-2xl overflow-hidden mb-4">
+                <img src="${img}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
+                <div class="absolute inset-0 bg-black/20"></div>
+                <span class="absolute top-4 left-4 ${status.cls} border border-white/10 px-3 py-1 rounded-full text-xs font-semibold backdrop-blur-md">${status.label}</span>
+                <div class="absolute top-4 right-4 flex gap-2 opacity-0 group-hover:opacity-100 transition">
+                    <button class="w-8 h-8 rounded-full glass-strong flex items-center justify-center hover:bg-red-500/50 text-red-200" onclick="event.stopPropagation(); deleteTrip('${trip.id}')"><i class="ph-bold ph-trash"></i></button>
+                </div>
+            </div>
+            <div class="px-3 pb-3 flex-1 flex flex-col">
+                <h3 class="font-serif text-xl font-bold mb-1 truncate">${trip.title}</h3>
+                <p class="text-white/60 text-sm flex items-center gap-1 mb-1"><i class="ph-bold ph-map-pin"></i> ${trip.destination || 'No destination'}</p>
+                <p class="text-white/50 text-xs flex items-center gap-1 mb-4"><i class="ph-bold ph-calendar-blank"></i> ${dates}</p>
+                <div class="mt-auto pt-3 border-t border-white/10 flex items-center justify-between">
+                    ${trip.budget ? `<span class="text-sm text-white/60">Budget: ₹${parseFloat(trip.budget).toLocaleString('en-IN')}</span>` : '<span></span>'}
+                    <button class="px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20 transition text-sm font-medium">View</button>
+                </div>
+            </div>
+        </div>`;
+    }
+
+    async function renderTripsGrid(filter = 'all') {
+        const grid = document.getElementById('trips-grid');
+        grid.innerHTML = `<div class="glass p-8 rounded-2xl col-span-full text-center text-white/50"><div class="spinner mx-auto mb-3"></div><p>Loading trips...</p></div>`;
+        const trips = await loadTrips();
+        let filtered = trips;
+        const now = new Date();
+        if (filter === 'upcoming') filtered = trips.filter(t => !t.start_date || new Date(t.start_date) >= now);
+        if (filter === 'past') filtered = trips.filter(t => t.end_date && new Date(t.end_date) < now);
+        if (!filtered.length) {
+            grid.innerHTML = `<div class="glass p-8 rounded-2xl col-span-full text-center text-white/50"><i class="ph ph-map-trifold text-4xl mb-3 block"></i><p>No trips found. <button onclick="showView('create-trip')" class="text-violet-400 hover:underline">Create your first trip!</button></p></div>`;
+            return;
+        }
+        grid.innerHTML = filtered.map(renderTripCard).join('');
+    }
+
+    function filterTrips() {
+        const filter = document.getElementById('trips-filter').value;
+        renderTripsGrid(filter);
+    }
+
+    async function handleCreateTrip(e) {
+        e.preventDefault();
+        const title = document.getElementById('trip-name').value;
+        const destination = document.getElementById('trip-destination').value;
+        const start_date = document.getElementById('trip-start').value || null;
+        const end_date = document.getElementById('trip-end').value || null;
+        const budget = document.getElementById('trip-budget').value || null;
+        const description = document.getElementById('trip-description').value;
+        showLoading('Creating trip...');
+        const { error } = await db.from('trips').insert({
+            user_id: currentUser.id, title, destination, start_date, end_date, budget, description
+        });
+        hideLoading();
+        if (error) {
+            document.getElementById('create-trip-error').textContent = error.message;
+            document.getElementById('create-trip-error').classList.remove('hidden');
+            return;
+        }
+        document.getElementById('create-trip-form').reset();
+        showToast('Trip created successfully!');
+        showView('my-trips');
+    }
+
+    async function deleteTrip(id) {
+        if (!confirm('Delete this trip? This will also delete all its expenses, packing items, and notes.')) return;
+        showLoading('Deleting trip...');
+        await db.from('itinerary_items').delete().eq('trip_id', id);
+        await db.from('expenses').delete().eq('trip_id', id);
+        await db.from('packing_items').delete().eq('trip_id', id);
+        await db.from('notes').delete().eq('trip_id', id);
+        const { error } = await db.from('trips').delete().eq('id', id);
+        hideLoading();
+        if (error) { showToast(error.message, 'error'); return; }
+        showToast('Trip deleted.');
+        await loadDashboard();
+        renderTripsGrid();
+    }
+
+    // ===================================================
+    // ITINERARY
+    // ===================================================
+    async function openTrip(tripId) {
+        currentTripId = tripId;
+        const trip = allTrips.find(t => t.id === tripId);
+        if (trip) {
+            document.getElementById('itinerary-title').textContent = trip.title;
+            const dates = trip.start_date ? `${formatDate(trip.start_date)}${trip.end_date ? ' - ' + formatDate(trip.end_date) : ''}` : 'Dates TBD';
+            document.getElementById('itinerary-dates').textContent = dates;
+            document.getElementById('add-item-trip-name').textContent = trip.title;
+        }
+        showView('itinerary');
+        await loadItinerary();
+    }
+
+    async function loadItinerary() {
+        if (!currentTripId) return;
+        const { data, error } = await db.from('itinerary_items').select('*').eq('trip_id', currentTripId).order('event_datetime', { ascending: true, nullsFirst: false });
+        const container = document.getElementById('itinerary-list');
+        if (error || !data?.length) {
+            container.innerHTML = `<div class="glass p-8 rounded-2xl text-center text-white/50"><p>No itinerary items yet. Click "Add Item" to start planning!</p></div>`;
+            return;
+        }
+        const catColors = { flight: 'violet', stay: 'blue', activity: 'green', dining: 'pink', other: 'orange' };
+        const catIcons = { flight: 'ph-airplane-tilt', stay: 'ph-bed', activity: 'ph-mountains', dining: 'ph-fork-knife', other: 'ph-star' };
+        container.innerHTML = data.map(item => {
+            const col = catColors[item.category] || 'violet';
+            const icon = catIcons[item.category] || 'ph-star';
+            const dt = item.event_datetime ? new Date(item.event_datetime).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+            return `
+            <div class="glass-card rounded-2xl p-5 flex gap-4 group">
+                <div class="w-12 h-12 rounded-xl bg-${col}-500/20 border border-${col}-500/30 text-${col}-400 flex items-center justify-center shrink-0 mt-1"><i class="ph-fill ${icon} text-2xl"></i></div>
+                <div class="flex-1">
+                    <div class="flex justify-between items-start gap-2">
+                        <div>
+                            <h4 class="font-bold text-lg">${item.title}</h4>
+                            ${dt ? `<p class="text-white/50 text-sm">${dt}</p>` : ''}
+                        </div>
+                        <button onclick="deleteItineraryItem('${item.id}')" class="opacity-0 group-hover:opacity-100 transition text-red-400 hover:text-red-300 p-1"><i class="ph-bold ph-trash"></i></button>
+                    </div>
+                    ${item.notes ? `<p class="text-white/70 text-sm mt-2">${item.notes}</p>` : ''}
+                    <span class="inline-flex items-center gap-1 mt-2 bg-white/10 px-3 py-1 rounded-lg text-xs font-medium capitalize">${item.category || 'other'}</span>
+                </div>
+            </div>`;
+        }).join('');
+    }
+
+    async function handleAddItineraryItem(e) {
+        e.preventDefault();
+        if (!currentTripId) { showToast('No trip selected.', 'error'); return; }
+        const title = document.getElementById('item-title').value;
+        const category = document.getElementById('item-category').value;
+        const event_datetime = document.getElementById('item-datetime').value || null;
+        const notes = document.getElementById('item-notes').value;
+        showLoading('Saving...');
+        const { error } = await db.from('itinerary_items').insert({ trip_id: currentTripId, user_id: currentUser.id, title, category, event_datetime, notes });
+        hideLoading();
+        if (error) { showToast(error.message, 'error'); return; }
+        document.getElementById('item-title').value = '';
+        document.getElementById('item-notes').value = '';
+        showToast('Item added to itinerary!');
+        showView('itinerary');
+    }
+
+    async function deleteItineraryItem(id) {
+        const { error } = await db.from('itinerary_items').delete().eq('id', id);
+        if (error) { showToast(error.message, 'error'); return; }
+        showToast('Item removed.');
+        await loadItinerary();
+    }
+
+    // ===================================================
+    // BUDGET & EXPENSES
+    // ===================================================
+    async function populateTripSelects() {
+        const trips = await loadTrips();
+        const selects = ['budget-trip-select', 'expense-trip-id', 'packing-trip-select', 'notes-trip-select'];
+        selects.forEach(id => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            const current = el.value;
+            el.innerHTML = `<option value="">Select a trip...</option>` + trips.map(t => `<option value="${t.id}">${t.title}</option>`).join('');
+            if (current) el.value = current;
+        });
+    }
+
+    async function loadBudgetForTrip() {
+        const tripId = document.getElementById('budget-trip-select').value;
+        if (!tripId) return;
+        const trip = allTrips.find(t => t.id === tripId);
+        const { data: expenses, error } = await db.from('expenses').select('*').eq('trip_id', tripId).order('expense_date', { ascending: false });
+        if (error) { showToast(error.message, 'error'); return; }
+        const total = (expenses || []).reduce((s, e) => s + parseFloat(e.amount || 0), 0);
+        const budget = parseFloat(trip?.budget || 0);
+        const pct = budget > 0 ? Math.min((total / budget) * 100, 100) : 0;
+        document.getElementById('budget-total-spent').textContent = `₹${total.toLocaleString('en-IN')}`;
+        document.getElementById('budget-progress-bar').style.width = `${pct}%`;
+        document.getElementById('budget-percent-text').textContent = budget > 0 ? `${pct.toFixed(1)}% of budget` : 'No budget set';
+        document.getElementById('budget-total-text').textContent = budget > 0 ? `₹${budget.toLocaleString('en-IN')} Budget` : '';
+        renderExpensesList(expenses || []);
+        renderBudgetChart(expenses || []);
+    }
+
+    function renderExpensesList(expenses) {
+        const container = document.getElementById('expenses-list');
+        if (!expenses.length) {
+            container.innerHTML = `<div class="p-8 text-center text-white/50"><p>No expenses yet. Add your first expense!</p></div>`;
+            return;
+        }
+        const catIcons = { 'Flights': 'ph-airplane-tilt text-blue-400', 'Accommodation': 'ph-bed text-pink-400', 'Food & Drink': 'ph-fork-knife text-orange-400', 'Activities': 'ph-mountains text-green-400', 'Transport': 'ph-car text-yellow-400', 'Shopping': 'ph-shopping-bag text-purple-400', 'Other': 'ph-dots-three-circle text-white/50' };
+        container.innerHTML = expenses.map(exp => {
+            const iconCls = catIcons[exp.category] || 'ph-dots-three-circle text-white/50';
+            return `
+            <div class="p-4 md:p-5 flex items-center justify-between hover:bg-white/5 transition group">
+                <div class="flex items-center gap-4">
+                    <div class="w-11 h-11 rounded-xl bg-white/10 flex items-center justify-center"><i class="ph-fill ${iconCls} text-xl"></i></div>
+                    <div><p class="font-bold">${exp.description}</p><p class="text-sm text-white/50">${exp.category} · ${exp.expense_date ? formatDate(exp.expense_date) : 'No date'}</p></div>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span class="font-bold text-lg">₹${parseFloat(exp.amount).toLocaleString('en-IN')}</span>
+                    <button onclick="deleteExpense('${exp.id}')" class="opacity-0 group-hover:opacity-100 transition text-red-400 hover:text-red-300 p-1"><i class="ph-bold ph-trash"></i></button>
+                </div>
+            </div>`;
+        }).join('');
+    }
+
+    function renderBudgetChart(expenses) {
+        const ctx = document.getElementById('budgetChart');
+        if (!ctx) return;
+        if (budgetChartInstance) { budgetChartInstance.destroy(); budgetChartInstance = null; }
+        const catTotals = {};
+        expenses.forEach(e => { catTotals[e.category] = (catTotals[e.category] || 0) + parseFloat(e.amount || 0); });
+        const labels = Object.keys(catTotals);
+        const values = Object.values(catTotals);
+        if (!labels.length) { ctx.getContext('2d').clearRect(0, 0, ctx.width, ctx.height); return; }
+        const colors = ['#3b82f6','#ec4899','#f97316','#8b5cf6','#22c55e','#eab308','#06b6d4'];
+        Chart.defaults.color = 'rgba(255,255,255,0.6)';
+        budgetChartInstance = new Chart(ctx, {
+            type: 'doughnut',
+            data: { labels, datasets: [{ data: values, backgroundColor: colors.slice(0, labels.length), borderWidth: 0, hoverOffset: 15 }] },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'right', labels: { padding: 20, usePointStyle: true, pointStyle: 'circle' } },
+                    tooltip: { backgroundColor: 'rgba(15,23,42,0.9)', padding: 12, cornerRadius: 8, callbacks: { label: ctx => ` ${ctx.label}: ₹${ctx.parsed.toLocaleString('en-IN')}` } }
+                },
+                cutout: '75%', animation: { animateScale: true, animateRotate: true }
+            }
+        });
+    }
+
+    async function handleAddExpense(e) {
+        e.preventDefault();
+        const trip_id = document.getElementById('expense-trip-id').value;
+        const amount = document.getElementById('expense-amount').value;
+        const description = document.getElementById('expense-description').value;
+        const category = document.getElementById('expense-category').value;
+        const expense_date = document.getElementById('expense-date').value || null;
+        if (!trip_id) { showToast('Please select a trip.', 'error'); return; }
+        showLoading('Saving expense...');
+        const { error } = await db.from('expenses').insert({ trip_id, user_id: currentUser.id, amount, description, category, expense_date });
+        hideLoading();
+        if (error) { showToast(error.message, 'error'); return; }
+        document.querySelector('#view-add-expense form').reset();
+        showToast('Expense saved!');
+        document.getElementById('budget-trip-select').value = trip_id;
+        showView('budget');
+        await loadBudgetForTrip();
+    }
+
+    async function deleteExpense(id) {
+        const { error } = await db.from('expenses').delete().eq('id', id);
+        if (error) { showToast(error.message, 'error'); return; }
+        showToast('Expense removed.');
+        await loadBudgetForTrip();
+    }
+
+    // ===================================================
+    // PACKING LIST
+    // ===================================================
+    async function loadPackingList() {
+        const tripId = document.getElementById('packing-trip-select').value;
+        if (!tripId) return;
+        const { data, error } = await db.from('packing_items').select('*').eq('trip_id', tripId).order('category').order('created_at');
+        if (error) { showToast(error.message, 'error'); return; }
+        renderPackingList(data || [], tripId);
+    }
+
+    function renderPackingList(items, tripId) {
+        const total = items.length;
+        const packed = items.filter(i => i.is_packed).length;
+        const pct = total > 0 ? Math.round((packed / total) * 100) : 0;
+        document.getElementById('packing-percent').textContent = `${pct}%`;
+        document.getElementById('packing-progress-circle').setAttribute('stroke-dasharray', `${pct}, 100`);
+        document.getElementById('packing-count').textContent = `${packed} of ${total} items packed.`;
+        document.getElementById('packing-status').textContent = pct === 100 ? '🎉 All packed!' : pct > 50 ? 'Almost there!' : total === 0 ? 'Add items below.' : 'Keep packing!';
+        const container = document.getElementById('packing-list-container');
+        if (!items.length) {
+            container.innerHTML = `<div class="glass p-8 rounded-2xl text-center text-white/50"><p>No items yet. Add your first packing item above!</p></div>`;
+            return;
+        }
+        const grouped = items.reduce((acc, item) => { (acc[item.category] = acc[item.category] || []).push(item); return acc; }, {});
+        const catIcons = { Clothing: 'ph-t-shirt', Documents: 'ph-file-text', Toiletries: 'ph-drop', Electronics: 'ph-device-mobile', Medicine: 'ph-first-aid-kit', Other: 'ph-package' };
+        const catColors = { Clothing: 'violet', Documents: 'blue', Toiletries: 'teal', Electronics: 'yellow', Medicine: 'red', Other: 'white' };
+        container.innerHTML = Object.entries(grouped).map(([cat, catItems]) => `
+            <div class="glass rounded-2xl overflow-hidden">
+                <div class="p-4 bg-white/5 font-bold flex items-center gap-2 border-b border-white/5">
+                    <i class="ph-fill ${catIcons[cat] || 'ph-package'} text-${catColors[cat] || 'white'}-400 text-xl"></i> ${cat}
+                    <span class="ml-auto text-sm text-white/50">${catItems.filter(i => i.is_packed).length}/${catItems.length}</span>
+                </div>
+                <div class="p-2">
+                    ${catItems.map(item => `
+                    <label class="flex items-center gap-4 p-3 hover:bg-white/5 rounded-xl cursor-pointer transition group">
+                        <input type="checkbox" ${item.is_packed ? 'checked' : ''} onchange="togglePackingItem('${item.id}', this.checked)" class="w-5 h-5 rounded border-white/20 text-violet-500 focus:ring-violet-500 bg-white/10">
+                        <span class="${item.is_packed ? 'line-through text-white/50' : ''} flex-1">${item.name}</span>
+                        <button onclick="event.preventDefault(); deletePackingItem('${item.id}', '${tripId}')" class="opacity-0 group-hover:opacity-100 transition text-red-400 hover:text-red-300 text-sm"><i class="ph-bold ph-trash"></i></button>
+                    </label>`).join('')}
+                </div>
+            </div>`).join('');
+    }
+
+    async function handleAddPackingItem(e) {
+        e.preventDefault();
+        const tripId = document.getElementById('packing-trip-select').value;
+        if (!tripId) { showToast('Please select a trip first.', 'error'); return; }
+        const name = document.getElementById('packing-item-name').value;
+        const category = document.getElementById('packing-item-category').value;
+        const { error } = await db.from('packing_items').insert({ trip_id: tripId, user_id: currentUser.id, name, category, is_packed: false });
+        if (error) { showToast(error.message, 'error'); return; }
+        document.getElementById('packing-item-name').value = '';
+        await loadPackingList();
+    }
+
+    async function togglePackingItem(id, is_packed) {
+        await db.from('packing_items').update({ is_packed }).eq('id', id);
+        await loadPackingList();
+    }
+
+    async function deletePackingItem(id, tripId) {
+        await db.from('packing_items').delete().eq('id', id);
+        await loadPackingList();
+    }
+
+    // ===================================================
+    // NOTES
+    // ===================================================
+    async function loadNotes() {
+        const tripId = document.getElementById('notes-trip-select').value;
+        if (!tripId) return;
+        const { data, error } = await db.from('notes').select('*').eq('trip_id', tripId).order('created_at', { ascending: false });
+        renderNotes(data || []);
+    }
+
+    function renderNotes(notes) {
+        const container = document.getElementById('notes-list');
+        if (!notes.length) {
+            container.innerHTML = `<div class="glass p-8 rounded-2xl text-center text-white/50"><p>No notes yet. Add your first note!</p></div>`;
+            return;
+        }
+        const catColors = { 'Hotel / Check-in': 'blue', 'Local Contacts': 'orange', 'Reminders': 'yellow', 'General Info': 'violet' };
+        container.innerHTML = notes.map(note => {
+            const col = catColors[note.category] || 'violet';
+            const dt = new Date(note.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+            return `
+            <div class="glass-card p-6 rounded-3xl group relative">
+                <div class="absolute top-6 right-6 flex gap-2 opacity-0 group-hover:opacity-100 transition">
+                    <button onclick="deleteNote('${note.id}')" class="w-8 h-8 rounded-full bg-red-500/10 text-red-400 flex items-center justify-center hover:bg-red-500/20 transition"><i class="ph-bold ph-trash"></i></button>
+                </div>
+                <div class="flex items-center gap-3 mb-3">
+                    <span class="px-3 py-1 rounded-full bg-${col}-500/20 text-${col}-400 text-xs font-bold uppercase tracking-wider">${note.category}</span>
+                    <span class="text-white/40 text-xs flex items-center gap-1"><i class="ph-bold ph-clock"></i> ${dt}</span>
+                </div>
+                ${note.title ? `<h4 class="font-bold text-xl mb-2">${note.title}</h4>` : ''}
+                <p class="text-white/70 text-sm leading-relaxed whitespace-pre-line">${note.content}</p>
+            </div>`;
+        }).join('');
+    }
+
+    async function handleAddNote(e) {
+        e.preventDefault();
+        const tripId = document.getElementById('notes-trip-select').value;
+        if (!tripId) { showToast('Please select a trip first.', 'error'); return; }
+        const category = document.getElementById('note-category').value;
+        const title = document.getElementById('note-title').value;
+        const content = document.getElementById('note-content').value;
+        const { error } = await db.from('notes').insert({ trip_id: tripId, user_id: currentUser.id, category, title, content });
+        if (error) { showToast(error.message, 'error'); return; }
+        document.getElementById('note-title').value = '';
+        document.getElementById('note-content').value = '';
+        showToast('Note saved!');
+        await loadNotes();
+    }
+
+    async function deleteNote(id) {
+        const { error } = await db.from('notes').delete().eq('id', id);
+        if (error) { showToast(error.message, 'error'); return; }
+        showToast('Note deleted.');
+        await loadNotes();
+    }
+
+    // ===================================================
+    // NAVIGATION
+    // ===================================================
+    function showView(viewId) {
+        document.querySelectorAll('.view-container').forEach(el => { el.classList.remove('active'); el.classList.add('hidden'); });
+        const target = document.getElementById('view-' + viewId);
+        if (target) { target.classList.remove('hidden'); setTimeout(() => target.classList.add('active'), 10); }
+        const sidebar = document.getElementById('sidebar');
+        const mobileHeader = document.getElementById('mobile-header');
+        if (viewId.startsWith('auth')) {
+            sidebar.classList.add('hidden'); sidebar.classList.remove('md:flex');
+            mobileHeader.classList.add('hidden');
+        } else {
+            sidebar.classList.remove('hidden'); sidebar.classList.add('md:flex');
+            mobileHeader.classList.remove('hidden');
+        }
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+            if (btn.dataset.target === viewId) { btn.classList.add('active','text-white'); btn.classList.remove('text-white/80'); }
+            else { btn.classList.remove('active','text-white'); btn.classList.add('text-white/80'); }
+        });
+        if (window.innerWidth < 768) sidebar.classList.add('-translate-x-full');
+        document.getElementById('views-wrapper').scrollTop = 0;
+
+        // Lazy load data on view open
+        if (viewId === 'my-trips') renderTripsGrid();
+        if (viewId === 'budget') { populateTripSelects(); setTimeout(() => { if (budgetChartInstance) { budgetChartInstance.destroy(); budgetChartInstance = null; } }, 100); }
+        if (viewId === 'add-expense') populateTripSelects();
+        if (viewId === 'packing') populateTripSelects();
+        if (viewId === 'notes') populateTripSelects();
+        if (viewId === 'profile') loadUserProfile();
+    }
+
+    function toggleSidebar() {
+        const sidebar = document.getElementById('sidebar');
+        sidebar.classList.toggle('-translate-x-full');
+        if (!sidebar.classList.contains('-translate-x-full')) { sidebar.classList.remove('hidden'); sidebar.classList.add('flex'); }
+    }
+
+    // ===================================================
+    // INIT — Check session on load
+    // ===================================================
+    document.addEventListener('DOMContentLoaded', async () => {
+        showLoading('Starting up...');
+        db.auth.onAuthStateChange(async (event, session) => {
+            if (event === 'SIGNED_IN' && session?.user) {
+                currentUser = session.user;
+                await ensureProfile(currentUser);
+                await loadUserProfile();
+                await loadDashboard();
+                hideLoading();
+                showView('dashboard');
+            } else if (event === 'SIGNED_OUT') {
+                currentUser = null;
+                allTrips = [];
+                hideLoading();
+                showView('auth-login');
+            }
+        });
+        const { data: { session } } = await db.auth.getSession();
+        if (!session) {
+            hideLoading();
+            showView('auth-login');
+        }
+    });
+    </script>
+</body>
+</html>
